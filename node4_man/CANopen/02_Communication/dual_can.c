@@ -154,7 +154,7 @@ unsigned char CAN1_Init(CO_Data * d1, uint32_t bitrate)
   	CAN_InitStructure.CAN_BS1 = CAN_BS1_3tq;
   	CAN_InitStructure.CAN_BS2 = CAN_BS2_3tq;
   }
-  else {	//³ıÈ¥1MÆµÂÊ¡£Ê£ÏÂ¶¼ÅäÖÃÎª500K
+  else {	//é™¤å»1Mé¢‘ç‡ã€‚å‰©ä¸‹éƒ½é…ç½®ä¸º500K
   	CAN_InitStructure.CAN_BS1 = CAN_BS1_6tq;
   	CAN_InitStructure.CAN_BS2 = CAN_BS2_7tq;
   }
@@ -243,7 +243,7 @@ unsigned char CAN2_Init(CO_Data * d2, uint32_t bitrate)
   	CAN_InitStructure.CAN_BS1 = CAN_BS1_3tq;
   	CAN_InitStructure.CAN_BS2 = CAN_BS2_3tq;
   }
-  else {	//³ıÈ¥1MÆµÂÊ¡£Ê£ÏÂ¶¼ÅäÖÃÎª500K
+  else {	//é™¤å»1Mé¢‘ç‡ã€‚å‰©ä¸‹éƒ½é…ç½®ä¸º500K
   	CAN_InitStructure.CAN_BS1 = CAN_BS1_6tq;
   	CAN_InitStructure.CAN_BS2 = CAN_BS2_7tq;
   }
@@ -310,48 +310,33 @@ unsigned char canChangeBaudRate_driver( CAN_HANDLE fd, char* baud)
   */
 void CAN1_RX0_IRQHandler(void)
 {
-	u32 receive_data;
 	u8 i;
-	u32 index;
 	CanRxMsg Rx1Message = {0};
 	Message rxm1 = {0};
+	UNS8 tx_ok;
 	CAN_Receive(CAN1, CAN_FIFO0, &Rx1Message);
 	// Drop extended frames
-	if(Rx1Message.IDE == CAN_ID_EXT) //²»´¦ÀíÀ©Õ¹Ö¡
+	if(Rx1Message.IDE == CAN_ID_EXT) //????????
 		return;
 	rxm1.cob_id = Rx1Message.StdId;
-  if(Rx1Message.RTR == CAN_RTR_REMOTE)//Ô¶³ÌÖ¡
+  if(Rx1Message.RTR == CAN_RTR_REMOTE)//???
 		rxm1.rtr = 1;
 	rxm1.len = Rx1Message.DLC;
 	for(i=0 ; i<rxm1.len ; i++)
 	{
-		rxm1.data[i] = Rx1Message.Data[i];	//½ÓÊÕÊı¾İ
+		rxm1.data[i] = Rx1Message.Data[i];	//????
 	}
-	index = rxm1.data[3] + (rxm1.data[1]<<8) + (rxm1.data[2]<<16);
-	receive_data = rxm1.data[4] + (rxm1.data[5] << 8) + (rxm1.data[6] << 16) + (rxm1.data[7] << 24);
-/****  ½ÓÊÕÀ´×ÔEPOSµÄ·´À¡ĞÅÏ¢  ****/
 
-		if(rxm1.cob_id == 0x581 && (rxm1.data[0] == 0x43 || rxm1.data[0] == 0x4B))
-		{
-			switch(index)
-			{
-				//µç»ú²ÎÊı¶ÁÈ¡
-				case 0x606400: MD.Motor_Position = receive_data; break;
-				case 0x608100: MD.Profile_Velocity_Target = receive_data; break;
-				case 0x608300: MD.Profile_Acceleration = receive_data; break;
-				case 0x608400: MD.Profile_Deceleration = receive_data; break;
-				
-				//µç»ú×´Ì¬¶ÁÈ¡
-				case 0x604000: MS.Controlword = rxm1.data[4] + (rxm1.data[5] << 8); break;
-				case 0x604100: MS.Statusword = rxm1.data[4] + (rxm1.data[5] << 8); break;
-				case 0x220001: MD.Power_Supply = (u8)receive_data / 10; break;
-				case 0x100301: MS.Error_Code = receive_data; break;
+	/* node4 only relays packets: receive on CAN1 and forward to CAN2 */
+	tx_ok = canSend(CAN2, &rxm1);
+	if(tx_ok)
+	{
+		/* blink indicator when receive+forward succeeds */
+		PDout(2) = !PDout(2);
+		PAout(8) = !PAout(8);
+	}
 
-				default:break;
-			}
-		}
-
-//		canDispatch(co_data_1, &rxm1);//CANopen×ÔÉíµÄ´¦Àíº¯Êı£¬ÒòÎª¿ìËÙSDO²»ĞèÒª·´À¡£¬ËùÒÔÔÚÉÏ±ß´¦Àíºó¾Í²»ĞèÒªµ÷ÓÃÕâ²½ÁË
+//	canDispatch(co_data_1, &rxm1);
 	
 }
 
@@ -359,108 +344,24 @@ void CAN1_RX0_IRQHandler(void)
 
 void CAN2_RX0_IRQHandler(void)
 {
-	int i;
+	u8 i;
 	CanRxMsg Rx2Message = {0};
 	Message rxm2 = {0};
 	CAN_Receive(CAN2, CAN_FIFO0, &Rx2Message);
 	// Drop extended frames
-	if(Rx2Message.IDE == CAN_ID_EXT) //²»´¦ÀíÀ©Õ¹Ö¡
+	if(Rx2Message.IDE == CAN_ID_EXT) //????????
 		return;
 	rxm2.cob_id = Rx2Message.StdId;
-  	if(Rx2Message.RTR == CAN_RTR_REMOTE)//Ô¶³ÌÖ¡
+  	if(Rx2Message.RTR == CAN_RTR_REMOTE)//???
 		rxm2.rtr = 1;
 	rxm2.len = Rx2Message.DLC;
 	for(i=0 ; i<rxm2.len ; i++)
   		 rxm2.data[i] = Rx2Message.Data[i];
-	
-	if((rxm2.data[0] == 0xFF) && (rxm2.data[1] == 0xFF) && (rxm2.data[2] == 0xFF))
-	{
-		if(TS.waiting)
-		{
-			switch(rxm2.data[3])
-			{
-				case 0x01:
-					TC.ready = 1;
-					TC.halt = 0;
-					TC.zero = 0;
-					TC.drink = 0;
-					TC.Stretching_exercise = 0;
-					TC.anyother = 0;
-					if(TC.ready){PDout(2) = !PDout(2);PAout(8) = !PAout(8);}
-				break;
-				
-				case 0x02:
-					TC.ready = 0;
-					TC.halt = 1;
-					TC.zero = 0;
-					TC.drink = 0;
-					TC.Stretching_exercise = 0;
-					TC.anyother = 0;
-					if(TC.halt){PDout(2) = !PDout(2);PAout(8) = !PAout(8);}
-				break;
-				
-				case 0x03:
-					TC.ready = 0;
-					TC.halt = 0;
-					TC.zero = 1;
-					TC.drink = 0;
-					TC.Stretching_exercise = 0;
-					TC.anyother = 0;
-					if(TC.zero){PDout(2) = !PDout(2);PAout(8) = !PAout(8);}
-				break;
-					
-				case 0x04:
-					TC.ready = 0;
-					TC.halt = 0;
-					TC.zero = 0;
-					TC.drink = 1;
-					TC.Stretching_exercise = 0;
-					TC.anyother = 0;
-					if(TC.drink){PDout(2) = !PDout(2);PAout(8) = !PAout(8);}
-				break;
-				
-				case 0x05:
-					TC.ready = 0;
-					TC.halt = 0;
-					TC.zero = 0;
-					TC.drink = 0;
-					TC.Stretching_exercise = 1;
-					TC.anyother = 0;
-					if(TC.Stretching_exercise){PDout(2) = !PDout(2);PAout(8) = !PAout(8);}
-				break;
-					
-				case 0x06:
-					TC.ready = 0;
-					TC.halt = 0;
-					TC.zero = 0;
-					TC.drink = 0;
-					TC.Stretching_exercise = 0;
-					TC.anyother = 1;
-					if(TC.anyother){PDout(2) = !PDout(2);PAout(8) = !PAout(8);}
-				break;
-					
-				default: break;
-			}
-		}
-		else
-		{
-			switch(rxm2.data[3])
-			{
-				case 0x02: 
-					TC.ready = 0;
-					TC.halt = 1;
-					TC.zero = 0;
-					TC.drink = 0;
-					TC.Stretching_exercise = 0;
-					TC.anyother = 0;
-					break;
-				default: break;
-			}
-		}
-			
-	}
+
+	/* reverse relay: CAN2 to CAN1 */
+	canSend(CAN1, &rxm2);
 		
-//	canDispatch(co_data_2, &rxm2);//CANopen×ÔÉíµÄ´¦Àíº¯Êı£¬ÒòÎª¿ìËÙSDO²»ĞèÒª·´À¡£¬ËùÒÔÔÚÉÏ±ß´¦Àíºó¾Í²»ĞèÒªµ÷ÓÃÕâ²½ÁË
+//	canDispatch(co_data_2, &rxm2);
 	
 }
 
